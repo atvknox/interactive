@@ -15,7 +15,7 @@
 (function () {
 'use strict';
 var view = document.getElementById('c'), x = view.getContext('2d', {alpha: false});
-var TAU = Math.PI * 2, N = 76;
+var TAU = Math.PI * 2, N = 96;
 var W, H, S, D, bg, lantern, petalImgs = [];
 var mouse = {x: 0, y: 0}, pearl = {x: 0, y: 0}, lastInput = -1e9;
 var spine = [], petals = [], bursts = [], heading = 0, t = 0, prev = 0, visible = true;
@@ -145,12 +145,12 @@ else { view.addEventListener('mousemove', input); view.addEventListener('mousedo
 // ---------- the dragon's mind ----------
 // cruise: wander toward a pearl drifting on its own.  circle: size up your pearl.
 // strike: lunge at it.  away: sweep off in a wide arc, then come back.
-var mood = 'cruise', moodTime = 0, spin = 0, speed = 120, side = 1, gape = .12, facing = 1, trail = [], whisk = [];
+var gait = 0, legSide = {}, mood = 'cruise', moodTime = 0, spin = 0, speed = 120, side = 1, gape = .12, facing = 1, trail = [], whisk = [];
 function wrap(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
 function setMood(m) { mood = m; moodTime = 0; }
 function resetDragon() {
   heading = 0; spin = 0; setMood('cruise'); trail = [];
-  for (var i = 0; i < 420; i++) trail.push({x: W * .45 - i * 3 * S, y: H * .55 + Math.sin(i / 30) * 40 * S, f: 1});
+  for (var i = 0; i < 520; i++) trail.push({x: W * .45 - i * 3 * S, y: H * .55 + Math.sin(i / 30) * 40 * S, f: 1});
   whisk = [0, 1].map(function () { var a = []; for (var j = 0; j < 16; j++) a.push({x: trail[0].x - j * 6 * S, y: trail[0].y}); return a; });
   lay();
 }
@@ -214,6 +214,10 @@ function update(dt, now) {
   var nx = head.x + Math.cos(dir) * v, ny = head.y + Math.sin(dir) * v;
   if (Math.hypot(nx - trail[1].x, ny - trail[1].y) > 3 * S) trail.unshift({x: nx, y: ny, f: facing});
   else { head.x = nx; head.y = ny; head.f = facing; }
+  gait += dt * (1.2 + speed / 110);
+  [15, 19, 56, 60].forEach(function (i) {          // legs roll over smoothly when it turns round
+    legSide[i] = (legSide[i] || 0) + (spine[i].f - (legSide[i] || 0)) * (1 - Math.exp(-dt * 6));
+  });
   lay();
 }
 
@@ -221,7 +225,7 @@ function update(dt, now) {
 var CW, CH, cols, rows, cells, used = [], glyphs = {};
 var INK = ['#d4d4d4', '#8e8e8e', '#f4f4f4', '#b0b0b0', '#ffffff', '#9c9c9c', '#ffffff', '#626262'];
 function grid() {
-  CW = Math.max(4, Math.round(7 * S)); CH = Math.round(CW * 1.45);
+  CW = Math.max(4, Math.round(6 * S)); CH = Math.round(CW * 1.45);
   cols = Math.ceil(W / CW); rows = Math.ceil(H / CH);
   cells = new Array(cols * rows); used = []; glyphs = {};
 }
@@ -247,7 +251,7 @@ function stroke(ax, ay, bx, by, ink, ch) {
   var l = Math.hypot(bx - ax, by - ay), n = Math.ceil(l / (CW * .8)) || 1, c = ch || slant(Math.atan2(by - ay, bx - ax));
   for (var i = 0; i <= n; i++) at(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, c, ink);
 }
-function thick(i) { return S * (i < 12 ? 19 + i : 31 * Math.pow(1 - (i - 12) / (N - 12), .7) + 4); }
+function thick(i) { return S * (i < 12 ? 16 + i * .9 : 27 * Math.pow(1 - (i - 12) / (N - 12), .7) + 4); }
 
 function segment(i) {
   var p = spine[i], a = angle(i), r = thick(i), c = Math.cos(a), s = Math.sin(a), f = p.f;
@@ -266,7 +270,7 @@ function segment(i) {
   }
 }
 function legAt(i, sideY, phase, ink) {
-  var p = spine[i], a = angle(i), f = p.f * sideY, sw = Math.sin(t * speed / 38 + phase);
+  var p = spine[i], a = angle(i), f = legSide[i] * sideY, sw = Math.sin(gait + phase) * .7;
   function pt(lx, ly) { var c = Math.cos(a), s = Math.sin(a); return [p.x + (lx * c - ly * s * f) * S, p.y + (lx * s + ly * c * f) * S]; }
   var hip = pt(0, 14), knee = pt(-14 + sw * 13, 46), paw = pt(14 + sw * 24, 62);
   [-1, 0, 1].forEach(function (o) {                        // three strokes give the limb some weight
@@ -276,7 +280,7 @@ function legAt(i, sideY, phase, ink) {
   stroke(knee[0], knee[1], knee[0] - Math.cos(a) * 26 * S, knee[1] - Math.sin(a) * 26 * S, 3, '~');
   for (var j = 0; j < 4; j++) {
     var tip = pt(14 + sw * 24 + 24 * Math.cos(-.2 + j * .55), 62 + 24 * Math.sin(-.2 + j * .55));
-    stroke(paw[0], paw[1], tip[0], tip[1], 2); at(tip[0], tip[1], 'v', 4);
+    stroke(paw[0], paw[1], tip[0], tip[1], 2, '='); at(tip[0], tip[1], 'v', 4);
   }
 }
 function tailTuft() {
@@ -325,7 +329,7 @@ function headCell(u, v, look) {
   return null;
 }
 function drawHead() {
-  var h = spine[0], a = angle(2), f = h.f, k = 1.35 * S, c = Math.cos(a), s = Math.sin(a);
+  var h = spine[0], a = angle(2), f = h.f, k = 1.08 * S, c = Math.cos(a), s = Math.sin(a);
   var dx = pearl.x - h.x, dy = pearl.y - h.y, l = Math.hypot(dx, dy) || 1;
   var look = [(dx * c + dy * s) / l, (dy * c - dx * s) / l * f];
   var R = 125 * k;
@@ -362,9 +366,9 @@ function drawPearl() {
 }
 function drawDragon() {
   var i;
-  tailTuft(); legAt(44, -1, 2, 7); legAt(15, -1, 0, 7);
+  tailTuft(); legAt(56, -1, 2, 7); legAt(15, -1, 0, 7);
   for (i = N - 1; i > 0; i--) segment(i);
-  legAt(48, 1, 3.6, 0); legAt(19, 1, 1.6, 0);
+  legAt(60, 1, 3.6, 0); legAt(19, 1, 1.6, 0);
   drawHead(); drawPearl();
   x.setTransform(1, 0, 0, 1, 0, 0);
   for (i = 0; i < used.length; i++) {
