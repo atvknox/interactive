@@ -7,27 +7,10 @@
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
-  .sr-only {
-    position:absolute;
-    width:1px;height:1px;
-    padding:0;margin:-1px;
-    overflow:hidden;clip:rect(0,0,0,0);
-    white-space:nowrap;border:0;
-  }
-  #pause {
-    position:fixed;right:12px;bottom:12px;z-index:2;
-    background:#111;color:#fff;border:1px solid #777;
-    padding:8px 12px;font:12px monospace;cursor:pointer;
-  }
 </style>
 </head>
 <body>
 <canvas id="c" role="img" aria-label="A black and white ASCII Chinese dragon chasing a glowing pearl under a full moon"></canvas>
-<button id="pause" type="button" aria-pressed="false">Pause animation</button>
-<div id="description" role="status" class="sr-only">
-  Animated ASCII dragon chasing a glowing pearl beneath a full moon.
-  Move the pointer to guide the pearl. Click to create a particle burst.
-</div>
 <script>
 (function () {
 'use strict';
@@ -36,10 +19,7 @@ var TAU = Math.PI * 2, N = 96;
 var W, H, S, D, bg, lantern, petalImgs = [];
 var mouse = {x: 0, y: 0}, pearl = {x: 0, y: 0}, lastInput = -1e9;
 var spine = [], petals = [], bursts = [], heading = 0, t = 0, prev = 0, visible = true;
-var quality = 1, slow = 0, fast = 0;
-var motionQuery = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
-var calm = !!(motionQuery && motionQuery.matches);
-var paused = false, rafId = 0;
+var quality = 1, slow = 0, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function canvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
 
@@ -191,7 +171,7 @@ function lay() {
 }
 function update(dt, now) {
   var held = now - lastInput < 5000;
-  if (!held && !calm) { mouse.x = W * (.5 + .34 * Math.cos(t * .23)); mouse.y = H * (.47 + .24 * Math.sin(t * .46)); }
+  if (!held) { mouse.x = W * (.5 + .34 * Math.cos(t * .23)); mouse.y = H * (.47 + .24 * Math.sin(t * .46)); }
   var ease = 1 - Math.exp(-dt * 25);
   pearl.x += (mouse.x - pearl.x) * ease; pearl.y += (mouse.y - pearl.y) * ease;
 
@@ -229,15 +209,14 @@ function update(dt, now) {
   speed += (pace - speed) * (1 - Math.exp(-dt * 2.2));
   gape += (open - gape) * (1 - Math.exp(-dt * 7));
   var dir = heading + Math.sin(t * 3.4) * (mood === 'strike' ? .08 : .24);
-  var v = speed * S * dt * (calm ? .15 : 1);
+  var v = speed * S * dt * (calm ? .5 : 1);
   if (Math.cos(heading) > .3) facing = 1; else if (Math.cos(heading) < -.3) facing = -1;
   var nx = head.x + Math.cos(dir) * v, ny = head.y + Math.sin(dir) * v;
   if (Math.hypot(nx - trail[1].x, ny - trail[1].y) > 3 * S) trail.unshift({x: nx, y: ny, f: facing});
   else { head.x = nx; head.y = ny; head.f = facing; }
   gait += dt * (1 + speed / 220);
   lay();
-  var hipIndices = [15, 19, 56, 60];
-  for (var i = 0; i < hipIndices.length; i++) moveHip(hipIndices[i], dt);
+  [15, 19, 56, 60].forEach(function (i) { moveHip(i, dt); });
 }
 var hips = {}, frameTime = .016;
 function moveHip(i, dt) {
@@ -382,4 +361,77 @@ function drawHead() {
     w[0].x = h.x + c * 92 * k - s * oy; w[0].y = h.y + s * 92 * k + c * oy;
     for (var q = 1; q < w.length; q++) {
       var p = w[q], o = w[q - 1];
-      p.x -= c * .9 * S - s * (n ? 1 : -1)
+      p.x -= c * .9 * S - s * (n ? 1 : -1) * f * (q < 7 ? 1.1 : -.3) * S;
+      p.y -= s * .9 * S + c * (n ? 1 : -1) * f * (q < 7 ? 1.1 : -.3) * S - Math.sin(t * 5 - q * .5 + n) * .6 * S;
+      var len = Math.hypot(p.x - o.x, p.y - o.y) || 1;
+      p.x = o.x + (p.x - o.x) / len * 9 * S; p.y = o.y + (p.y - o.y) / len * 9 * S;
+      at(p.x, p.y, q > 12 ? '.' : slant(Math.atan2(p.y - o.y, p.x - o.x)), 4);
+    }
+  });
+}
+function drawPearl() {
+  var px = pearl.x, py = pearl.y, r = 15 * S, i;
+  for (var j = Math.floor((py - r) / CH); j <= (py + r) / CH; j++)
+    for (i = Math.floor((px - r) / CW); i <= (px + r) / CW; i++)
+      if (Math.hypot((i + .5) * CW - px, (j + .5) * CH - py) < r) set(i, j, '@', 4);
+  for (i = 0; i < 10; i++) {
+    var a = i / 10 * TAU + t * 2.2, q = r * (1.7 + .4 * Math.sin(t * 8 + i * 2));
+    at(px + Math.cos(a) * q, py + Math.sin(a) * q, i % 2 ? '*' : '+', 2);
+  }
+}
+function drawDragon() {
+  var i;
+  tailTuft(); legAt(56, -1, 2, 7); legAt(15, -1, 0, 7);
+  for (i = N - 1; i > 0; i--) segment(i);
+  legAt(60, 1, 3.6, 0); legAt(19, 1, 1.6, 0);
+  drawHead(); drawPearl();
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  for (i = 0; i < used.length; i++) {
+    var k = used[i];
+    x.drawImage(glyph(cells[k]), Math.round(k % cols * CW * D), Math.round((k / cols | 0) * CH * D));
+    cells[k] = null;
+  }
+  used.length = 0;
+}
+
+function angle(i) { var a = spine[i > 0 ? i - 1 : 0], b = spine[i < N - 1 ? i + 1 : N - 1]; return Math.atan2(a.y - b.y, a.x - b.x); }
+function size(i) { return i < 10 ? .72 + i * .025 : .97 * Math.pow(1 - (i - 10) / (N - 10), .7) + .16; }
+function draw(dt) {
+  x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(bg, 0, 0);
+  put(lantern, W * .07, 0, Math.sin(t * 1.2) * .07, 1);
+  put(lantern, W * .18, -25 * S, Math.sin(t * 1.2 + 2) * .09, .72);
+  put(lantern, W * .93, -10 * S, Math.sin(t * 1.2 + 4) * .07, .85);
+  var i;
+  drawDragon();
+  for (i = 0; i < petals.length; i++) {
+    var p = petals[i];
+    p.y += p.v * dt; p.x += Math.sin(t + p.p) * 25 * dt + 8 * dt;
+    if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
+    put(petalImgs[i % 3], p.x, p.y, t + p.p, 1);
+  }
+  for (i = bursts.length - 1; i >= 0; i--) {
+    var b = bursts[i];
+    b.life -= dt * 1.1;
+    if (b.life <= 0) { bursts.splice(i, 1); continue; }
+    b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 90 * dt; b.vx *= 1 - dt * 1.5;
+    put(petalImgs[b.p], b.x, b.y, b.life * 9, b.life * 1.5);
+  }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible || !bg) { prev = now; return; }
+  var raw = prev ? (now - prev) / 1000 : .016, dt = Math.min(.05, raw);
+  prev = now; t += dt;
+  update(dt, now); draw(dt);
+  slow = raw > .028 && raw < .2 ? slow + 1 : Math.max(0, slow - 1);
+  if (slow > 60 && quality > .5) { quality = .5; slow = 0; resize(); }   // weak device: lighten
+}
+document.addEventListener('visibilitychange', function () { prev = 0; });
+if (window.IntersectionObserver) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(view);
+resize();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
